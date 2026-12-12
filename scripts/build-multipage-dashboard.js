@@ -50,7 +50,7 @@ const DEFAULT_SYSTEM_CONFIG = {
     maximumBatteryPowerKw: 8,
     maximumBatteryChargePowerKw: 8,
     evBatteryCapacityKwh: 86,
-    evMaximumCurrentA: 25,
+    evMaximumCurrentA: 16,
     evGridChargePowerKw: 11,
     ev2BatteryCapacityKwh: 54,
     ev2MaximumCurrentA: 16,
@@ -860,6 +860,13 @@ if (!current) {
     if (Number(migrated.specs?.maximumBatteryChargePowerKw) === 9) migrated.specs.maximumBatteryChargePowerKw = 8;
     if ((Number(current.version) || 1) < 2 && Number((migrated.specs || {}).evGridChargePowerKw) === 10) migrated.specs.evGridChargePowerKw = 11;
     flow.set('ess_system_config', migrated);
+}
+if (flow.get('ess_ev_11kw_priority_migrated') !== true) {
+    const config = flow.get('ess_system_config');
+    if (config?.specs) {
+        flow.set('ess_system_config', {...config, specs: {...config.specs, evGridChargePowerKw: 11, ev2GridChargePowerKw: 11, evMaximumCurrentA: 16, ev2MaximumCurrentA: 16}});
+        flow.set('ess_ev_11kw_priority_migrated', true);
+    }
 }`, finalize:'', libs:[],
   x:520, y:740, wires:[[MAPPER_ID, CONTROL_ID, 'ess00000000000d', ids.witExportControl, ids.witEVControl, ids.witGridChargeControl],[ids.configFileWrite, ids.configBackupWrite]]
 });

@@ -35,14 +35,12 @@ function jointAllocate(a,b,wit){
  for(const [id,d]of list)if(d.fixed){result[id]=d.kw;remaining-=d.kw;}
  const winner=list.find(([,d])=>d.fixed&&d.kw>.2)||list.find(([,d])=>d.kw>=d.min&&d.kw>0);
  for(const [id,d]of list)if(id===winner?.[0]&&!d.fixed&&d.kw>=d.min&&remaining>=d.min){result[id]=d.min;remaining-=d.min;}
- // Only one car at a time; the WIT may share its charging window.
- // One car can share with the full-power WIT.
- result.wit=Math.max(0,Math.min(8,wit,remaining));remaining-=result.wit;
- // Give remaining whole amperes to the selected car.
+ // Give the selected car its full requested current before allocating WIT power.
  for(let i=0;i<100;i++){
-  const next=list.filter(([id,d])=>!d.fixed&&result[id]>0&&result[id]+d.step<=d.kw+1e-8&&d.step<=remaining+1e-8).sort((x,y)=>(x[1].deadline??Infinity)-(y[1].deadline??Infinity)||result[x[0]]-result[y[0]])[0];
+  const next=list.filter(([id,d])=>!d.fixed&&result[id]>0&&result[id]+d.step<=d.kw+0.05&&d.step<=remaining+1e-8).sort((x,y)=>(x[1].deadline??Infinity)-(y[1].deadline??Infinity)||result[x[0]]-result[y[0]])[0];
   if(!next)break;result[next[0]]+=next[1].step;remaining-=next[1].step;
  }
+ result.wit=Math.max(0,Math.min(8,wit,remaining));
  return result;
 }
 function jointWitDemand(flow,now){
@@ -71,7 +69,7 @@ function jointEvPlanningKw(flow,states,car,maximum,now){
  const soc=Number(states?.['sensor.growatt_battery_battery_soc']?.state),target=Number(flow.get('ess_wit_grid_charge_target_soc'))||100;
  const mode=flow.get('ess_wit_grid_charge_mode')||'auto';
  const wit=mode!=='off'&&Number.isFinite(soc)&&soc<target-.2?Math.min(8,Number(flow.get('ess_system_config')?.specs?.maximumBatteryChargePowerKw)||8):jointWitDemand(flow,now);
- return jointAllocate(car==='audi'?a:{...a,kw:0,fixed:false},car==='jeep'?b:{...b,kw:0,fixed:false},wit)[car];
+ return Math.min(maximum,jointAllocate(car==='audi'?a:{...a,kw:0,fixed:false},car==='jeep'?b:{...b,kw:0,fixed:false},wit)[car]);
 }
 function jointEvLimit(flow,states,car,now,target,phases){
  if(flow.get('ess_joint_charging_16kw')!==true)return target;

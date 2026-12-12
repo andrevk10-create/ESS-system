@@ -1,7 +1,7 @@
 # Laadprioriteit
 
 1. Gepland, direct, noodzakelijk vertrek- en klimaatondersteuningsladen van beide auto's.
-2. WIT-accu: mag tegelijk laden met de resterende netruimte per fase.
+2. WIT-accu: mag tegelijk laden met de resterende netruimte per fase. De auto's plannen elk op nominaal 11 kW (16 A driefasig), na elkaar op vertrekprioriteit. Binnen het gezamenlijke budget van 16 kW krijgt de geselecteerde auto eerst zijn volledige vermogen; de WIT krijgt het restant (circa 5 kW).
 3. Extra zonneladen van de auto's, nadat het WIT-doel bereikt is.
 
 Beide auto's publiceren hun actuele laadbehoefte, ook als ze nog op een fasewissel of ruimte wachten. De WIT reserveert daarvoor het ingestelde EV-netlaadvermogen (begrensd op maximale EV-stroom). De gemeten EV-belasting zit al in de P1-meting; uitsluitend de nog niet gemeten extra vraag wordt gereserveerd. Zo wordt EV-verbruik niet dubbel afgetrokken. Reserveringen verlopen na twee minuten.

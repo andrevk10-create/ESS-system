@@ -21,7 +21,7 @@
     "maximumBatteryChargePowerKw": 8,
     "evBatteryCapacityKwh": 75,
     "evMaximumCurrentA": 16,
-    "evGridChargePowerKw": 7.4,
+    "evGridChargePowerKw": 11,
     "ev2BatteryCapacityKwh": 54,
     "ev2MaximumCurrentA": 16,
     "ev2GridChargePowerKw": 11,
