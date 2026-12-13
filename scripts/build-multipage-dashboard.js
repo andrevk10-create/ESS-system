@@ -4785,7 +4785,6 @@ require('./lib/dashboard-copy')(flows);
 require('./lib/analytics-recovery')(flows);
 require('./lib/vehicle-plug-refresh')(flows);
 require('./lib/ev-concise')(flows);
-require('./lib/editor-layout')(flows);
 require('./lib/charging-dashboard-quality')(flows);
 require('./lib/wit-session-evidence')(flows);
 require('./lib/wit-idle-recovery')(flows);
@@ -4802,5 +4801,6 @@ require('./lib/joint-charging')(flows);
 require('./lib/wit-delivered-rate')(flows);
 require('./lib/wit-discharge-reserve')(flows);
 require('./lib/wit-hold-control')(flows);
+require('./lib/editor-layout')(flows);
 
 fs.writeFileSync(flowPath, `${JSON.stringify(flows, null, 2)}\n`);

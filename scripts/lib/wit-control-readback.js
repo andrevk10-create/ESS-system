@@ -77,7 +77,8 @@ if(p?.success===true&&c?.success===true&&words(p.values,19)&&words(c.values,2)) 
 flow.set('ess_wit_battery_limits',limits);msg.witReply=msg.witRemote;return msg;`,[['esswit_readback_save']]));
     add(fn('esswit_readback_save','Bewaar gevalideerde WIT-registers',witReadbackResult.toString()+`
 if(flow.get('ess_wit_readback_pending')!==msg.witReadId)return null;
-const readback=witReadbackResult(msg.witAuthority,msg.witReply?.response||msg.witReply,msg.witBinding,Date.now());
+const binding={...msg.witBinding,readStartedAt:msg.witReadId};
+const readback=witReadbackResult(msg.witAuthority,msg.witReply?.response||msg.witReply,binding,Date.now());
 flow.set('ess_wit_control_readback',readback);
 if(readback)flow.set('ess_wit_last_valid_readback',readback);
 flow.set('ess_wit_readback_health',{at:Date.now(),ok:!!readback,reason:readback?'Echte WIT-registers bevestigd':'WIT-registerwaarden ongeldig'});

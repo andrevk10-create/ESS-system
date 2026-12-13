@@ -113,7 +113,7 @@ module.exports=function apply(flows){
  grid.initialize=(grid.initialize||'')+"\nflow.set('ess_joint_charging_16kw', true);";
  grid.initialize=grid.initialize.replace("flow.set('ess_wit_ev_only', true);","flow.set('ess_wit_ev_only', false);");
  grid.func=helpers+grid.func.replace("if (flow.get('ess_wit_ev_only') === true && witCarCharging(states, now)) return stopOwned('Netladen wacht: auto laadt', details);",'')
- .replace('sharedChargeKw:sharedWitSlotKw(flow,s.start,s.end,reserveInputs.chargeKw,now,states)','evOverlap:['audi','jeep'].some(car=>jointCarDemand(flow,states,car,now,s.start,s.end).kw>0),sharedChargeKw:jointWitKw(flow,states,now,reserveInputs.chargeKw,s.start,s.end)')
+ .replace('sharedChargeKw:sharedWitSlotKw(flow,s.start,s.end,reserveInputs.chargeKw,now,states)',"evOverlap:['audi','jeep'].some(car=>jointCarDemand(flow,states,car,now,s.start,s.end).kw>0),sharedChargeKw:jointWitKw(flow,states,now,reserveInputs.chargeKw,s.start,s.end)")
  .replace('const currentForcedPowerW = previous.sessionOwned', 'const ownedMeasuredNetW=directSolarW!==null?jointOwnChargeW(flow,previous,now,Math.max(0,measuredChargeW-Math.max(0,directSolarW))):0;\nconst currentForcedPowerW = previous.sessionOwned').replace('Math.min(measuredNetChargeW, Math.max(0, Number(previous.targetPowerW) || 0))','Math.max(ownedMeasuredNetW,Math.min(measuredNetChargeW, Math.max(0, Number(previous.targetPowerW) || 0)))')
  .replaceAll('measuredNetChargeW >= 200', '(solarUsable ? measuredNetChargeW : directSolarW === 0 ? measuredChargeW : 0) >= 200')
  .replace("if (!chargeOption || vppRatePercent === null || durationMinutes === null", "if (durationMinutes === null")

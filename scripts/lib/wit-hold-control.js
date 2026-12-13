@@ -5,9 +5,16 @@ function witHoldDecision(flow,now,want,ready){
  const clean=valid&&rb.authority===0&&rb.remote===0&&rb.periods===0;
  if(s){
   if(!valid||rb.deviceId!==s.deviceId||rb.configEntryId!==s.configEntryId)return {block:true,status:'Hold · wacht op geldige WIT-registers'};
-  if(s.pending&&now-s.sentAt<90000)return {block:true,status:'Hold · wacht op servicebevestiging'};
+  const awaitingReply=s.pending&&now-s.sentAt<90000;
+  if(awaitingReply)return {block:true,status:'Hold · wacht op servicebevestiging'};
+  // A read started before dispatch can finish later and still contain old values.
+  const readAfterRelease=Number.isFinite(rb.readStartedAt)&&rb.readStartedAt>s.sentAt&&
+   rb.readStartedAt<=rb.at&&now-rb.readStartedAt<=120000;
+  // After the reply window, verified hardware state is enough even without an ACK.
+  if(s.phase==='release'&&clean&&readAfterRelease){
+   flow.set(key,null);return {block:true,released:true,status:'Hold vrijgegeven · normale regeling hervat'};
+  }
   const confirmed=rb.at>=s.sentAt&&rb.authority===1&&rb.remote===0&&rb.periods>0;
-  if(s.phase==='release'&&clean&&rb.at>=s.sentAt&&!s.pending){flow.set(key,null);return {block:true,status:'Hold vrijgegeven · normale regeling hervat'};}
   if(s.phase==='hold'&&want&&confirmed&&!s.failed&&!s.pending&&now-s.startedAt<105*60000)return {block:true,active:true,status:'Accu sparen · Hold actief'};
   if(s.phase==='hold'&&want&&!s.failed&&now-s.sentAt<90000)return {block:true,status:'Hold · wacht op registerbevestiging'};
   if(s.phase==='release'&&now-s.sentAt<60000)return {block:true,status:'Hold vrijgeven · wacht op registers'};
@@ -31,6 +38,7 @@ const holdWant=mode==='auto'&&socUsable&&priceFresh&&dischargeReserveAdvice?.hol
 const holdDecision=witHoldDecision(flow,now,holdWant,!previous.sessionOwned&&!previous.releasing&&flow.get('ess_charging_preferences_ready')===true);
 if(holdDecision?.block){
  save(holdDecision.active?'active':'blocked',{...details,active:false,sessionOwned:false,holdActive:holdDecision.active===true,status:holdDecision.status});
+ if(holdDecision.released)node.send([null,null,null,null,null,{payload:now},null,null]);
  if(holdDecision.action){const s=holdDecision.session;node.send([null,null,null,null,null,{payload:now},null,{witHoldToken:s.sentAt,payload:{data:{type:'call_service',domain:'growatt_modbus',service:'set_battery_mode',service_data:{device_id:s.deviceId,mode:holdDecision.action}}}}]);}
  return null;
 }
