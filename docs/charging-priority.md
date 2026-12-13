@@ -13,3 +13,5 @@ Als onvoldoende ruimte resteert, vermindert of pauzeert WIT-netladen. De prijspl
 Auto-zonneladen wacht wanneer de WIT nog energie nodig heeft of de andere auto prioriteit-1-laden vraagt. Een onbekende WIT-SOC reserveert de prioriteit; uitgeschakelde WIT-net- én zonregeling of een verse nul-laadgrens geeft deze vrij. Ook minimale zonnelaadduur mag de hogere prioriteit niet vasthouden.
 
 Validatie: prioriteitstests inclusief gelijktijdig laden, geen dubbel tellen van P1-belasting, beide auto's, verlopen reserveringen, WIT-vol en nulruimte; bestaande EV-, WIT-, transport- en flowtests.
+
+Bij gelijke kwartierprijzen krijgt beschikbare WIT-laadruimte tijdens geplande EV-laadkwartieren voorrang. De bestaande reserve-, SOC-, rendements- en fasegrenzen blijven van kracht. Verdere overlap door het verschuiven van bestaande WIT-blokken mag geen extra kosten of laadstarts veroorzaken; het bestaande compactiebeleid blijft gelden. Dit is een voorkeur binnen de WIT-planner, geen globale optimalisatie van alle drie de laadplannen.

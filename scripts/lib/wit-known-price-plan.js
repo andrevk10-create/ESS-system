@@ -59,6 +59,8 @@ function witKnownPricePlan(input,now,r,solar,states,wear=.04,minimumBenefit=.01)
     const hourPoints=(r.hourlyProfile?.segments||[]).flatMap(s=>[s.start,s.end]).filter(t=>t>now&&t<deadline);
     const points=[...new Set([now,deadline,...sunPoints,...hourPoints,...candidates.flatMap(s=>[s.start,s.end])])].sort((a,b)=>a-b);
     const chosen=new Map(),front=new Set();
+    // Among equally priced feasible quarters, prefer using spare EV capacity.
+    const overlapOrder=(a,b)=>a.allInPrice-b.allInPrice||Number(!!b.evOverlap)-Number(!!a.evOverlap)||a.start-b.start;
     const interval=(s,e)=>front.has(s)?{start:s.start,end:s.start+e/s.chargeKw*3600000}:{start:s.end-e/s.chargeKw*3600000,end:s.end};
     const simulate=()=>{
         const starts=[...chosen].flatMap(([s,e])=>{const t=interval(s,e);return [t.start,t.end];});
@@ -95,7 +97,7 @@ function witKnownPricePlan(input,now,r,solar,states,wear=.04,minimumBenefit=.01)
     };
     const allocate=(until,need,wholeQuarter)=>{
         let remaining=need;
-        const eligible=candidates.filter(s=>s.eligible&&s.end<=until).sort((a,b)=>a.allInPrice-b.allInPrice||a.start-b.start);
+        const eligible=candidates.filter(s=>s.eligible&&s.end<=until).sort(overlapOrder);
         for(const s of eligible){
             const used=chosen.get(s)||0,available=(s.end-s.start)/3600000*s.chargeKw-used;
             if(available<=.001)continue;
@@ -136,9 +138,11 @@ function witKnownPricePlan(input,now,r,solar,states,wear=.04,minimumBenefit=.01)
         let runs=0,short=0,end=-Infinity,start=0;
         for(const row of rows){if(row.start>end+1){if(runs&&end-start<900000-1)short++;runs++;start=row.start;}end=row.end;}
         if(runs&&end-start<900000-1)short++;
-        return {rows,runs,short,cost:rows.reduce((n,x)=>n+x.e*x.s.allInPrice,0)};
+        return {rows,runs,short,overlap:rows.reduce((n,x)=>n+(x.s.evOverlap?x.e:0),0),cost:rows.reduce((n,x)=>n+x.e*x.s.allInPrice,0)};
     };
     const costCeiling=describe().cost+0.05/3;
+    const improves=(next,best)=>next.runs<best.runs||next.runs===best.runs&&next.short<best.short||
+        next.runs===best.runs&&next.short===best.short&&next.overlap>best.overlap+.001&&next.cost<=best.cost+1e-9;
     const baseline=simulate(),requiredStock=refillStock(baseline);
     points.push(...baseline.trace.map(p=>p.at));
     const reserveChecks=baseline.trace.map(p=>({at:p.at,minimum:Math.min(reserveFloor,p.raw,p.stored)}));
@@ -154,7 +158,7 @@ function witKnownPricePlan(input,now,r,solar,states,wear=.04,minimumBenefit=.01)
         for(const [slot,energy]of chosen){
             if(energy<=.001||energy>=(slot.end-slot.start)/3600000*slot.chargeKw-.001||front.has(slot))continue;
             front.add(slot);const next=describe();
-            if((next.runs<best.runs||next.runs===best.runs&&next.short<best.short)&&acceptable()){best=next;changed=true;}
+            if(improves(next,best)&&acceptable()){best=next;changed=true;}
             else front.delete(slot);
         }
         const sources=best.rows;
@@ -162,7 +166,7 @@ function witKnownPricePlan(input,now,r,solar,states,wear=.04,minimumBenefit=.01)
             const energy=chosen.get(source.s)||0;if(energy<=.001)continue;
             const destinations=candidates.filter(s=>s!==source.s&&s.eligible&&Math.abs(s.start-source.s.start)<=3600000&&
                 (s.end-s.start)/3600000*s.chargeKw-(chosen.get(s)||0)>=energy-.000001)
-                .sort((a,b)=>a.allInPrice-b.allInPrice||a.start-b.start);
+                .sort(overlapOrder);
             for(const destination of destinations){
                 const previous=chosen.get(destination)||0,wasFront=front.has(destination);
                 chosen.set(source.s,0);chosen.set(destination,previous+energy);
@@ -171,7 +175,7 @@ function witKnownPricePlan(input,now,r,solar,states,wear=.04,minimumBenefit=.01)
                 for(const anchor of [false,true]){
                     if(anchor)front.add(destination);else front.delete(destination);
                     const next=describe();
-                    if(next.cost<=costCeiling+1e-9&&(next.runs<best.runs||next.runs===best.runs&&next.short<best.short)&&acceptable()){
+                    if(next.cost<=costCeiling+1e-9&&improves(next,best)&&acceptable()){
                         best=next;changed=true;accepted=true;break;
                     }
                 }

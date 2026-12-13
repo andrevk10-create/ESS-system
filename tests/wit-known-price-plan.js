@@ -244,3 +244,14 @@ for(const shift of [0,86400000,7*86400000]){
  const again=plan(prices,end,{...r,storedKwh:29.9,houseKwh:67,previousGoal:{...p.goal,reached:true,reachedAt:end}},forecast,{});
  assert.equal(again.selectedSlots.length,0,'A small SOC dip after filling cannot restart maintenance pulses');
 }
+
+// Equal-price spare EV capacity is preferred, but never over cheaper capacity.
+{
+ const t=Date.parse('2026-11-18T08:00:00Z');
+ const tariffs=Array.from({length:16},(_,i)=>({start:t+i*900000,end:t+(i+1)*900000,allInPrice:i<8?.2:.6,sharedChargeKw:i===3?5:8,evOverlap:i===3}));
+ const reserve={...r,storedKwh:29,houseKwh:0,solarFactor:0};
+ const equal=plan(tariffs,t,reserve,forecast,{});
+ assert(equal.selectedSlots.some(s=>s.start>=tariffs[3].start&&s.end<=tariffs[3].end),'Prefer equal-price EV overlap');
+ const dear=plan(tariffs.map((s,i)=>i===3?{...s,allInPrice:.3}:s),t,reserve,forecast,{});
+ assert(dear.selectedSlots.every(s=>s.allInPrice===.2),'Overlap alone must not justify a dearer tariff');
+}
