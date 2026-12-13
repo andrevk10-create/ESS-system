@@ -34,6 +34,32 @@ function witReadbackResult(authority, remote, binding, now) {
     return {...binding, authority:a, remote:enable, duration, percent, ac, periods, at:now};
 }
 
+function witMeasuredChargeEvidence(flow,global,now,op) {
+    const config=flow.get('ess_system_config')||{},spec=config.specs||{},snapshot=flow.get('ess_wit_control_readback');
+    const status=flow.get('ess_wit_grid_charge_status')||{};
+    const mapped=id=>config.entities?config.entities[id]:id;
+    const raw=global.get('homeassistant')?.homeAssistant?.states;
+    const read=(id,age)=>{
+        const item=raw?.[mapped(id)],stamp=witMeasurementStamp(item);
+        if(!item||!Number.isFinite(stamp)||now-stamp<0||now-stamp>age||['','unknown','unavailable'].includes(String(item.state)))return null;
+        const n=Number(item.state),unit=String(item.attributes?.unit_of_measurement||'').toLowerCase();
+        return Number.isFinite(n)?unit==='kw'?n*1000:unit==='w'?n:null:null;
+    };
+    if(!status.sessionOwned||status.releasing||flow.get('ess_wit_grid_charge_mode')==='off'||!snapshot||
+        now-snapshot.at<0||now-snapshot.at>120000||snapshot.remoteEntity!==mapped('select.growatt_grid_remote_power_control_enable')||
+        snapshot.authorityEntity!==mapped('select.growatt_grid_control_authority')||
+        (op&&(!op.powerSentAt||snapshot.deviceId!==op.binding?.deviceId))||
+        snapshot.authority!==1||snapshot.remote!==1||snapshot.ac!==1||snapshot.duration!==2||snapshot.periods!==0||!(snapshot.percent>0))return false;
+    const power=read('sensor.growatt_battery_battery_power',120000),pv=read('sensor.growatt_solar_solar_total_power',120000);
+    const scale=Number(flow.get('ess_growatt_battery_power_scale'))===0.1?0.1:1;
+    const net=power===null||pv===null?0:power*scale-Math.max(0,pv);
+    const phase=[1,2,3].map(i=>read('sensor.p1_meter_vermogen_fase_'+i,15000));
+    const limit=((Number(spec.mainFuseA)||25)-1)*(Number(spec.voltage)||230);
+    const rated=(Number(spec.inverterRatedPowerKw)||18)*1000;
+    const requested=Number(op?.powerPercent??status.powerPercent)*rated/100;
+    return net>=200&&Number.isFinite(requested)&&requested>0&&net<=requested+300&&
+        phase.every(p=>p!==null&&p<=limit)&&phase.reduce((a,b)=>a+b,0)>=200;
+}
 function witGridTransport(flow, global, msg, reply, now) {
     const key = 'ess_wit_grid_transport';
     const fail = reason => {
@@ -77,6 +103,7 @@ function witGridTransport(flow, global, msg, reply, now) {
         if (msg.error) {
             if(['imbalanceRead','imbalanceVerify'].includes(op.stage) && now-op.phaseStartedAt<90000)return phaseWait();
             if(op.stage==='imbalanceOff' && now-op.phaseStartedAt<90000){op.next+=1;return phaseWait();}
+            if(['authorityRead','remoteRead','awaitReadback'].includes(op.stage)&&witMeasuredChargeEvidence(flow,global,now,op)){flow.set(key,null);return [null,{payload:now},{payload:now}];}
             return fail('WIT-opdracht mislukt: '+String(msg.error.message || 'Modbus'));
         }
         if (op.stage === 'imbalanceRead' || op.stage === 'imbalanceVerify') {
@@ -108,6 +135,7 @@ function witGridTransport(flow, global, msg, reply, now) {
                     const retry=!op.readRetryRequested;op.readRetryRequested=true;
                     flow.set(key,op);return retry ? [null,null,{payload:now}] : null;
                 }
+                if(witMeasuredChargeEvidence(flow,global,now,op)){flow.set(key,null);return [null,{payload:now},{payload:now}];}
                 return fail('WIT-registerterugmelding ontbreekt of is ongeldig');
             }
             flow.set('ess_wit_control_readback', readback);
@@ -118,6 +146,7 @@ function witGridTransport(flow, global, msg, reply, now) {
                     flow.set(key,op);
                     return retry ? [null,null,{payload:now}] : null;
                 }
+                if(witMeasuredChargeEvidence(flow,global,now,op)){flow.set(key,null);return [null,{payload:now},{payload:now}];}
                 return fail('WIT neemt de laadopdracht niet over · registerterugmelding wijkt af');
             }
             flow.set(key, null);
@@ -242,4 +271,4 @@ function witGridTransport(flow, global, msg, reply, now) {
     return [{witOperationId:op.id,...(stage.startsWith('imbalance')?{witPhaseRequest:op.phaseRequest}:{}),payload:{data:{type:'call_service',...data}}},null];
 }
 
-module.exports={witApplyReadback,witReadbackResult,witGridTransport};
+module.exports={witApplyReadback,witReadbackResult,witGridTransport,witMeasuredChargeEvidence};

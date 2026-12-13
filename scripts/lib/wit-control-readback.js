@@ -1,4 +1,4 @@
-const {witApplyReadback,witReadbackResult,witGridTransport}=require('./wit-control-transport');
+const {witApplyReadback,witReadbackResult,witGridTransport,witMeasuredChargeEvidence}=require('./wit-control-transport');
 const runtime=require('./wit-runtime');
 const {witChargeSoc}=require('./wit-soc');
 function witReadbackFailure(flow,msg,now){
@@ -126,16 +126,26 @@ if(previous.sessionOwned && chargeAck && chargeReadback && Date.now()-chargeAck.
     grid.func=grid.func.replace(guardMarker,`const transport=flow.get('ess_wit_grid_transport');
 if(transport) {
     if(now-transport.startedAt>=240000) {
-        flow.set('ess_wit_command_fault',{at:now,attempts:2,reason:'WIT-opdracht blijft onderweg'});
-        return stopOwned('WIT-opdracht duurt te lang · veilig stoppen',details);
+        if(scheduledSlot && witMeasuredChargeEvidence(flow,global,now,transport)) {
+            // Retire only the software reservation, never fabricate a register ACK.
+            // A late reply cannot match a new operation ID.
+            flow.set('ess_wit_grid_transport',null);
+        } else {
+            flow.set('ess_wit_command_fault',{at:now,attempts:2,reason:'WIT-opdracht blijft onderweg'});
+            return stopOwned('WIT-opdracht duurt te lang · veilig stoppen',details);
+        }
+    } else {
+        const measured=!!scheduledSlot && witMeasuredChargeEvidence(flow,global,now,transport);
+        if(!scheduledSlot)return stopOwned('Laadkwartier verstreken',details);
+        save(measured?'active':'blocked',{...details,active:measured,sessionOwned:true,powerPercent:previous.powerPercent,targetPowerW:previous.targetPowerW,powerConfirmed:measured,status:measured?'Netladen gemeten · registerbevestiging volgt':'WIT-laadopdracht onderweg · wacht op registerbevestiging'});
+        return null;
     }
-    save('blocked',{...details,sessionOwned:true,powerPercent:previous.powerPercent,targetPowerW:previous.targetPowerW,status:'WIT-laadopdracht onderweg · wacht op registerbevestiging'});
-    return null;
 }
 ${guardMarker}`);
+    grid.func=witMeasuredChargeEvidence.toString()+'\n'+grid.func.replace("const watch = witCommandWatch(flow.get('ess_wit_charge_watch'), now, commandConfirmed || previousCommandConfirmed, powerConfirmed || previousPowerConfirmed);","const measuredWithoutAck=witMeasuredChargeEvidence(flow,global,now,null);\nconst watch = witCommandWatch(flow.get('ess_wit_charge_watch'), now, commandConfirmed || previousCommandConfirmed || measuredWithoutAck, powerConfirmed || previousPowerConfirmed || measuredWithoutAck);\nif(measuredWithoutAck)liveDetails.powerConfirmed=true;");
     // Stop and release still use the existing adapter; only charge writes change.
     grid.wires[0]=['esswitgrid_transport_dispatch'];grid.wires[1]=['esswitgrid_transport_dispatch'];grid.wires[2]=['esswitgrid_transport_dispatch'];
-    const helperSource=[runtime.witNumber,runtime.witMeasurementStamp,runtime.witFresh,runtime.witBatteryLimit,witChargeSoc,witReadbackResult,witGridTransport].map(f=>f.toString()).join('\n');
+    const helperSource=[runtime.witNumber,runtime.witMeasurementStamp,runtime.witFresh,runtime.witBatteryLimit,witChargeSoc,witReadbackResult,witMeasuredChargeEvidence,witGridTransport].map(f=>f.toString()).join('\n');
     add(fn('esswitgrid_transport_dispatch','Stuur één veilige WIT-laadopdracht',helperSource+"\nreturn witGridTransport(flow,global,msg,false,Date.now());",[['esswitgrid_transport_api'],['esswitgrid_ctrl1']]));
     add(api('esswitgrid_transport_api','Schrijf en controleer WIT-laadregisters','',['esswitgrid_transport_reply']));
     add(fn('esswitgrid_transport_reply','Bevestig echte WIT-laadopdracht',helperSource+"\nreturn witGridTransport(flow,global,msg,true,Date.now());",[['esswitgrid_transport_api'],['esswitgrid_ctrl1']]));

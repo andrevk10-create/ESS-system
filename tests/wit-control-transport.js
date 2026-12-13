@@ -346,3 +346,15 @@ for(const issue of [null,'stale','mapping','device','target']){
  }
 }
 console.log('WIT startup: unchanged zero-power cache, native SOC freshness/binding, target and no false confirmation passed');
+
+{
+ const {witMeasuredChargeEvidence:evidence}=require('../scripts/lib/wit-control-transport');
+ const f=fixture();Object.assign(f.values.ess_wit_control_readback,{authority:1,remote:1,ac:1,percent:25});
+ f.states['sensor.growatt_battery_battery_power']=f.state(4000);
+ const op={powerSentAt:now-60000,powerPercent:25,binding};
+ assert(evidence(f.flow,f.global,now,op));
+ f.states['sensor.growatt_solar_solar_total_power']=f.state(4000);assert(!evidence(f.flow,f.global,now,op));
+ f.states['sensor.growatt_solar_solar_total_power']=f.state(0);f.states['sensor.p1_meter_vermogen_fase_1']=f.state(6000);assert(!evidence(f.flow,f.global,now,op));
+ f.states['sensor.p1_meter_vermogen_fase_1']=f.state(1000);f.values.ess_wit_control_readback.periods=1;assert(!evidence(f.flow,f.global,now,op));
+ f.values.ess_wit_control_readback.periods=0;f.values.ess_wit_control_readback.at=now-120001;assert(!evidence(f.flow,f.global,now,op));
+}
