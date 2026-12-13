@@ -4801,5 +4801,6 @@ require('./lib/wit-ev-only')(flows);
 require('./lib/joint-charging')(flows);
 require('./lib/wit-delivered-rate')(flows);
 require('./lib/wit-discharge-reserve')(flows);
+require('./lib/wit-hold-control')(flows);
 
 fs.writeFileSync(flowPath, `${JSON.stringify(flows, null, 2)}\n`);
