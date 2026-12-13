@@ -13,7 +13,8 @@ for(const [car,suffix]of [['audi',''],['jeep','_2']]){
  v['ess_'+car+'_control_status']={updatedAt:new Date(now).toISOString(),energyNeeded:20,phaseCount:3,selectedSlots:[{start:now,end:now+900000,powerKw:11}]};
  v['ess_'+car+'_priority_request']={at:now,requested:true,currentA:16};
 }
-assert(jointWitKw(flow,states,now,8,now,now+900000)>4.8,'One car and WIT share even when both cars request');
+assert.equal(jointWitKw(flow,states,now,8,now,now+900000),4.86,'One car at 11.04 kW leaves room for 27 exact WIT steps');
+assert.equal(jointWitKw(flow,states,now,4.859,now,now+900000),4.68,'Do not round a genuinely lower limit up');
 v.ess_jeep_control_status.selectedSlots=[];
 assert(jointWitKw(flow,states,now,8,now,now+900000)>4.8,'One planned car leaves the remaining WIT share');
 v.ess_jeep_control_status.selectedSlots=[{start:now,end:now+900000,powerKw:11}];
@@ -21,10 +22,11 @@ v.ess_wit_grid_charge_status={updatedAt:new Date(now).toISOString(),selectedSlot
 let amps={audi:0,jeep:0};
 for(let round=0;round<4;round++){
  for(const car of ['jeep','audi']){amps[car]=jointEvLimit(flow,states,car,now,16,3);v['ess_'+car+'_control_status'].targetCurrent=amps[car];}
- const kw=jointWitKw(flow,states,now,8);v.ess_wit_grid_charge_status.sessionOwned=true;v.ess_wit_grid_charge_status.targetPowerW=Math.floor(kw/18*100)*180;
+ const kw=jointWitKw(flow,states,now,8);v.ess_wit_grid_charge_status.sessionOwned=true;v.ess_wit_grid_charge_status.targetPowerW=Math.floor(kw*1000/18000*100)*180;
  assert(amps.audi*step+amps.jeep*step+v.ess_wit_grid_charge_status.targetPowerW/1000<=16+1e-8);
 }
-assert(amps.audi===16&&amps.jeep===0&&v.ess_wit_grid_charge_status.targetPowerW>4800,'Two cars converge to shared charging without a third consumer');
+assert.deepEqual(amps,{audi:16,jeep:0},'Two requests still select only the prioritized car');
+assert.equal(v.ess_wit_grid_charge_status.targetPowerW,4860,'Runtime register quantization must not lose a whole step');
 v.ess_audi_control_status.targetCurrent=25;v.ess_audi_control_status.updatedAt=new Date(now-180000).toISOString();assert.equal(jointCarKw(flow,states,'audi',now),0,'Expired setpoints do not block forever');
 states['sensor.ev_charger_power'].state='11';assert.equal(jointCarKw(flow,states,'audi',now),11,'Actual load remains reserved despite stale command');
 assert(jointWitKw(flow,states,now,8)<=5,'Wait for real peer reductions before increasing WIT');
@@ -34,6 +36,9 @@ v.ess_wit_control_readback={at:now,deviceId:'test',authority:1,remote:1,percent:
 assert.equal(lib.jointOwnChargeW(flow,{sessionOwned:true},now,7500),7500);
 v.ess_wit_control_readback.remote=0;
 const flows=require('../flows.json');for(const n of flows.filter(n=>n.func))new Function('msg','flow','global','node',n.func);
+for(const id of ['ess00000000000d','essjeep_ess00000000000d','esswitgrid_ctrl1','esswitgrid_transport_dispatch','esswitgrid_transport_reply']){
+ assert(flows.find(n=>n.id===id).func.includes(jointWitKw.toString()),id+' uses the tested WIT quantization');
+}
 for(const [id,car]of [['ess00000000000d','audi'],['essjeep_ess00000000000d','jeep']]){
  const n=flows.find(n=>n.id===id),start=n.func.indexOf('const witRequest='),end=n.func.indexOf('const requestedTargetCurrent',start);
  const run=new Function('flow','states','now','phaseCount','minimumCurrent','targetCurrent',lib.jointHelpers+'\n'+n.func.slice(start,end)+'return targetCurrent');

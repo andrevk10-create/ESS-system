@@ -58,8 +58,9 @@ function jointCarKw(flow,states,car,now){
 function jointWitKw(flow,states,now,maximum,start,end){
  if(flow.get('ess_joint_charging_16kw')!==true)return maximum;
  const a=jointCarDemand(flow,states,'audi',now,start,end),b=jointCarDemand(flow,states,'jeep',now,start,end);
- const step=(Number(flow.get('ess_system_config')?.specs?.inverterRatedPowerKw)||18)/100;
- const kw=Math.floor((jointAllocate(a,b,maximum).wit+1e-8)/step)*step;
+ // Quantize in watts so the planner and register writer do not floor an exact step twice.
+ const stepW=(Number(flow.get('ess_system_config')?.specs?.inverterRatedPowerKw)||18)*10;
+ const kw=Math.floor((jointAllocate(a,b,maximum).wit*1000+1e-5)/stepW)*stepW/1000;
  // Before a real increase, wait for peer reductions to be reflected in telemetry.
  return start!==undefined?kw:Math.max(0,Math.min(kw,16-jointCarKw(flow,states,'audi',now)-jointCarKw(flow,states,'jeep',now)));
 }
