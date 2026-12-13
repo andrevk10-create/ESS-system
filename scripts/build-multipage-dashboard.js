@@ -4800,5 +4800,6 @@ require('./lib/wit-sole-controller')(flows);
 require('./lib/wit-ev-only')(flows);
 require('./lib/joint-charging')(flows);
 require('./lib/wit-delivered-rate')(flows);
+require('./lib/wit-discharge-reserve')(flows);
 
 fs.writeFileSync(flowPath, `${JSON.stringify(flows, null, 2)}\n`);

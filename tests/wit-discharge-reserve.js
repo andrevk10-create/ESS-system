@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+const {witDischargeReservePlan:plan}=require('../scripts/lib/wit-discharge-reserve');
+const now=1800000000000,quarter=900000,base={"storedKwh":12,"capacityKwh":30,"floorSoc":30,"dischargeEfficiency":1,"maxDischargeKw":8,"minimumSpread":0.03,"houseKwh":96};
+const slots=[.2,.25,.5,.5,.5].map((allInPrice,i)=>({start:now+i*quarter,end:now+(i+1)*quarter,allInPrice}));
+assert(plan(slots,now,base).hold);
+assert(!plan(slots,now,{...base,storedKwh:30}).hold);
+assert(!plan(slots.map(s=>({...s,allInPrice:.2})),now,base).hold);
+assert(!plan(slots,now,{...base,chargeSlots:[{start:now+quarter,end:now+2*quarter,powerKw:5}]}).hold);
+assert.equal(plan(slots,now,{...base,storedKwh:9}),null);
+assert.equal(plan([slots[0],...slots.slice(2)],now,base),null);
+assert(require('../flows.json').find(n=>n.id==='esswitgrid_ctrl1').func.includes('const dischargeReserveAdvice ='));
+console.log('Discharge reserve advisory checks passed');
