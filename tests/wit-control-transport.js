@@ -358,3 +358,14 @@ console.log('WIT startup: unchanged zero-power cache, native SOC freshness/bindi
  f.states['sensor.p1_meter_vermogen_fase_1']=f.state(1000);f.values.ess_wit_control_readback.periods=1;assert(!evidence(f.flow,f.global,now,op));
  f.values.ess_wit_control_readback.periods=0;f.values.ess_wit_control_readback.at=now-120001;assert(!evidence(f.flow,f.global,now,op));
 }
+
+{
+ const {witHoldDuringReadbackGap:hold}=require('../scripts/lib/wit-control-transport');
+ const f=fixture();f.values.ess_wit_last_valid_readback={...binding,at:now-130000,authority:1,remote:1,ac:1,periods:0,duration:2,percent:25};
+ f.values.ess_wit_control_readback=null;f.states['sensor.growatt_battery_battery_power']=f.state(4000);
+ assert(hold(f.flow,f.global,now,5000),'Safe measured charging can bridge a short missing readback');
+ assert(!hold(f.flow,f.global,now,3000),'Never hold a command above the new joint or battery limit');
+ f.states['sensor.p1_meter_vermogen_fase_1']=f.state(6000);assert(!hold(f.flow,f.global,now,5000));
+ f.states['sensor.p1_meter_vermogen_fase_1']=f.state(500);f.values.ess_wit_last_valid_readback.at=now-180001;assert(!hold(f.flow,f.global,now,5000));
+ f.values.ess_wit_last_valid_readback.at=now-130000;f.values.ess_wit_readback_health={reason:'WIT-koppeling gewijzigd'};assert(!hold(f.flow,f.global,now,5000));
+}

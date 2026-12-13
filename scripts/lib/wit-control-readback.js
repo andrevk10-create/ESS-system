@@ -1,4 +1,4 @@
-const {witApplyReadback,witReadbackResult,witGridTransport,witMeasuredChargeEvidence}=require('./wit-control-transport');
+const {witApplyReadback,witReadbackResult,witGridTransport,witMeasuredChargeEvidence,witHoldDuringReadbackGap}=require('./wit-control-transport');
 const runtime=require('./wit-runtime');
 const {witChargeSoc}=require('./wit-soc');
 function witReadbackFailure(flow,msg,now){
@@ -32,7 +32,7 @@ const remoteEntity=entities?entities[remoteRole]:remoteRole,authorityEntity=enti
 const entries=msg.witReply?.result||msg.witReply;
 const remote=Array.isArray(entries)?entries.find(e=>e.entity_id===remoteEntity&&e.platform==='growatt_modbus'):null;
 const authority=Array.isArray(entries)?entries.find(e=>e.entity_id===authorityEntity&&e.platform==='growatt_modbus'):null;
-if(!remote?.device_id || !authority || remote.device_id!==authority.device_id || remote.config_entry_id!==authority.config_entry_id){flow.set('ess_wit_control_readback',null);flow.set('ess_wit_readback_pending',null);return null;}
+if(!remote?.device_id || !authority || remote.device_id!==authority.device_id || remote.config_entry_id!==authority.config_entry_id){flow.set('ess_wit_control_readback',null);flow.set('ess_wit_last_valid_readback',null);flow.set('ess_wit_readback_health',{at:Date.now(),ok:false,reason:'WIT-koppeling gewijzigd'});flow.set('ess_wit_readback_pending',null);return null;}
 msg.witBinding={deviceId:remote.device_id,remoteEntity,authorityEntity,configEntryId:remote.config_entry_id};
 const socRole='sensor.growatt_battery_battery_soc',socEntity=entities?entities[socRole]:socRole;
 const soc=Array.isArray(entries)?entries.find(e=>e.entity_id===socEntity&&e.platform==='growatt_modbus'):null;
@@ -79,6 +79,7 @@ flow.set('ess_wit_battery_limits',limits);msg.witReply=msg.witRemote;return msg;
 if(flow.get('ess_wit_readback_pending')!==msg.witReadId)return null;
 const readback=witReadbackResult(msg.witAuthority,msg.witReply?.response||msg.witReply,msg.witBinding,Date.now());
 flow.set('ess_wit_control_readback',readback);
+if(readback)flow.set('ess_wit_last_valid_readback',readback);
 flow.set('ess_wit_readback_health',{at:Date.now(),ok:!!readback,reason:readback?'Echte WIT-registers bevestigd':'WIT-registerwaarden ongeldig'});
 flow.set('ess_wit_readback_pending',null);return {payload:Date.now(),witReadbackTick:true};`,[['esswitgrid_transport_reply','esswitgrid_ctrl1']]));
     add({id:'esswit_readback_catch',type:'catch',z,name:'WIT-terugmelding niet beschikbaar',scope:['esswit_readback_registry','esswit_readback_authority','esswit_readback_remote','esswit_limits_api','esswit_current_api'],uncaught:false,wires:[['esswit_readback_error']],x:450,y:1840});

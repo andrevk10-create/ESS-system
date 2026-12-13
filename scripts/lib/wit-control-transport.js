@@ -60,6 +60,33 @@ function witMeasuredChargeEvidence(flow,global,now,op) {
     return net>=200&&Number.isFinite(requested)&&requested>0&&net<=requested+300&&
         phase.every(p=>p!==null&&p<=limit)&&phase.reduce((a,b)=>a+b,0)>=200;
 }
+function witHoldDuringReadbackGap(flow,global,now,maximumW) {
+    const config=flow.get('ess_system_config')||{},spec=config.specs||{},s=flow.get('ess_wit_last_valid_readback');
+    const status=flow.get('ess_wit_grid_charge_status')||{},health=flow.get('ess_wit_readback_health');
+    const mapped=id=>config.entities?config.entities[id]:id;
+    const raw=global.get('homeassistant')?.homeAssistant?.states;
+    const read=(id,age)=>{
+        const item=raw?.[mapped(id)],stamp=witMeasurementStamp(item);
+        if(!item||!Number.isFinite(stamp)||now-stamp<0||now-stamp>age||['','unknown','unavailable'].includes(String(item.state)))return null;
+        const n=Number(item.state),unit=String(item.attributes?.unit_of_measurement||'').toLowerCase();
+        return Number.isFinite(n)?unit==='kw'?n*1000:unit==='w'?n:null:null;
+    };
+    // This cache is exclusively for a bounded, read-only hold; never use it to authorize writes.
+    if(!status.sessionOwned||status.releasing||!s||health?.reason==='WIT-koppeling gewijzigd'||flow.get('ess_wit_grid_charge_mode')==='off'||
+        !Number.isFinite(s.at)||now-s.at<0||now-s.at>180000||
+        s.remoteEntity!==mapped('select.growatt_grid_remote_power_control_enable')||s.authorityEntity!==mapped('select.growatt_grid_control_authority')||
+        s.authority!==1||s.remote!==1||s.ac!==1||s.duration!==2||s.periods!==0||!(s.percent>0))return false;
+    const actual=flow.get('ess_wit_control_readback');
+    if(actual&&(actual.deviceId!==s.deviceId||actual.authority!==1||actual.remote!==1||actual.ac!==1||actual.duration!==2||actual.periods!==0||!(actual.percent>0)))return false;
+    const power=read('sensor.growatt_battery_battery_power',120000),pv=read('sensor.growatt_solar_solar_total_power',120000);
+    const scale=Number(flow.get('ess_growatt_battery_power_scale'))===0.1?0.1:1;
+    const net=power===null||pv===null?0:power*scale-Math.max(0,pv);
+    const phase=[1,2,3].map(i=>read('sensor.p1_meter_vermogen_fase_'+i,15000));
+    const limit=((Number(spec.mainFuseA)||25)-1)*(Number(spec.voltage)||230);
+    const requested=s.percent*(Number(spec.inverterRatedPowerKw)||18)*10;
+    return Number.isFinite(maximumW)&&requested<=maximumW+1&&net>=200&&net<=requested+300&&
+        phase.every(p=>p!==null&&p<=limit)&&phase.reduce((a,b)=>a+b,0)>=200;
+}
 function witGridTransport(flow, global, msg, reply, now) {
     const key = 'ess_wit_grid_transport';
     const fail = reason => {
@@ -139,6 +166,7 @@ function witGridTransport(flow, global, msg, reply, now) {
                 return fail('WIT-registerterugmelding ontbreekt of is ongeldig');
             }
             flow.set('ess_wit_control_readback', readback);
+            flow.set('ess_wit_last_valid_readback',readback);
             if (readback.authority !== 1 || readback.remote !== 1 || readback.ac !== 1 || readback.duration !== 2 || readback.periods !== 0 || readback.percent !== op.powerPercent) {
                 if (now - op.powerSentAt < 90000 && !flow.get('ess_wit_command_fault') && flow.get('ess_wit_grid_charge_status')?.sessionOwned && flow.get('ess_wit_grid_charge_mode') !== 'off') {
                     op.stage = 'awaitReadback';
@@ -271,4 +299,4 @@ function witGridTransport(flow, global, msg, reply, now) {
     return [{witOperationId:op.id,...(stage.startsWith('imbalance')?{witPhaseRequest:op.phaseRequest}:{}),payload:{data:{type:'call_service',...data}}},null];
 }
 
-module.exports={witApplyReadback,witReadbackResult,witGridTransport,witMeasuredChargeEvidence};
+module.exports={witApplyReadback,witReadbackResult,witGridTransport,witMeasuredChargeEvidence,witHoldDuringReadbackGap};
